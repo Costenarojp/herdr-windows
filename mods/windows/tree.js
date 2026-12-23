@@ -185,9 +185,10 @@ export function paneToTab(layout, id, index = Infinity) {
   });
 }
 
-// Every pane whose terminal is gone.
+// Without the panes whose terminal ended. Herdr takes the block of an ended terminal out by itself,
+// which leaves a pane with only its head.
 export const dropTerminals = (layout, live) => panes(layout)
-  .filter((p) => contentOf(p)?.terminal && !live.has(contentOf(p).terminal))
+  .filter((p) => p.children.length < 2 || (contentOf(p)?.terminal && !live.has(contentOf(p).terminal)))
   .reduce((next, p) => closePane(next, p.id), layout);
 
 // Where each pane of the shown tab is, in window pixels.

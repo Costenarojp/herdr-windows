@@ -17,6 +17,7 @@ export class Bar {
   constructor(cx) {
     this.drag = new Drag();
     this.width = 1100;
+    this.gone = 0;
     this.name = "";
     if (checking() || !SELF) return;
     setShared("windows.self", SELF);
@@ -104,7 +105,10 @@ export class Bar {
     if (!contents.length) return;
     if (under.main) {
       // An agent never left the main window; a mod opens there as a tab.
-      for (const c of contents) await host(c.terminal ? { do: "main", command: "pane.focus", args: { terminal: c.terminal }, show: true } : { do: "main", command: "tab.new", args: { mod: c.mod }, show: true });
+      for (const c of contents) {
+        const { ok } = await host({ do: "main", show: true, ...(c.terminal ? { command: "pane.focus", args: { terminal: c.terminal } } : { command: "tab.new", args: { mod: c.mod } }) });
+        if (!ok && c.mod) throw new Error("The main window did not open it");
+      }
     } else {
       let id = under.window;
       for (const c of contents) {

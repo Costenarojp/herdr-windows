@@ -153,9 +153,11 @@ try {
     'main' {
       $env:HERDR_APP_HOME = $main -replace '\\', '/'
       $arguments = @('do', [string]$r.command); foreach ($a in $r.args.PSObject.Properties) { $arguments += "--$($a.Name)"; $arguments += [string]$a.Value }
-      $out = & herdr-app @arguments
+      # A windowed program: PowerShell only waits for it when told to.
+      foreach ($a in $arguments) { if ($a -match '["\s]') { throw "Not a plain argument: $a" } }
+      $done = Start-Process -FilePath herdr-app -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
       if ($r.show) { $p = Get-Process -Id ([int](([IO.File]::ReadAllText((Join-Path $root 'main.pid'))) -split ' ')[0]) -ErrorAction SilentlyContinue; if ($p) { Show-Window $p } }
-      Out-Json @{ ok = $LASTEXITCODE -eq 0; out = "$out" }
+      Out-Json @{ ok = $done.ExitCode -eq 0 }
     }
     'alive' {
       $saved = [IO.File]::ReadAllText((Join-Path $root 'main.pid')) -split ' '

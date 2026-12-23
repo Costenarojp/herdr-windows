@@ -113,3 +113,12 @@ test("a pane dropped on an empty one takes its place", () => {
   assert.deepEqual(names(l), ["-", "a|t1"]);
   sound(l);
 });
+
+test("Herdr took an ended terminal's block out: the headless pane goes too", () => {
+  let l = T.addTab(T.emptyWindow(), { mod: "a" });
+  l = T.split(l, paneWith(l, "a"), "right", { terminal: "t1" });
+  T.findPane(l, paneWith(l, "t1")).children.pop();
+  l = T.dropTerminals(l, new Set());
+  assert.deepEqual(names(l), ["-", "a"]);
+  sound(l);
+});
