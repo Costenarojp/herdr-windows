@@ -35,20 +35,29 @@ function Get-Folder([string]$id) {
   Join-Path $script:root $id
 }
 
-# The process of a window, or null. A process id alone could belong to another program by now.
-function Get-Running([string]$id) {
-  $file = Join-Path (Get-Folder $id) 'window.pid'
+# The Herdr a file names, or null. A process id alone could belong to another program by now.
+function Get-Herdr([string]$file) {
   if (-not (Test-Path -LiteralPath $file)) { return $null }
-  $saved = [IO.File]::ReadAllText($file) -split ' '
-  $p = Get-Process -Id ([int]$saved[0]) -ErrorAction SilentlyContinue
-  if ($p -and $p.ProcessName -eq 'herdr-app' -and $p.StartTime.Ticks -eq [long]$saved[1]) { return $p }
+  if ([IO.File]::ReadAllText($file) -notmatch '^(\d{1,10}) (\d{1,19})\s*$') { return $null }
+  $id, $start = $matches[1], $matches[2]
+  $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+  if ($p -and $p.ProcessName -eq 'herdr-app' -and "$($p.StartTime.Ticks)" -eq $start) { return $p }
   $null
+}
+function Get-Running([string]$id) { Get-Herdr (Join-Path (Get-Folder $id) 'window.pid') }
+function Get-Main { Get-Herdr (Join-Path $script:root 'main.pid') }
+
+# By its full path: a bare name could be answered by the folder Herdr happens to run in.
+function Get-Exe {
+  $exe = (Get-Command herdr-app.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (-not $exe) { $exe = Join-Path $env:LOCALAPPDATA 'Programs\herdr-app\herdr-app.exe' }
+  $exe
 }
 
 function Copy-Mirror([string]$from, [string]$to) {
   if (-not (Test-Path -LiteralPath $from)) { return }
-  # Herdr writes the .d.ts and jsconfig itself, in every home.
-  & robocopy $from $to /MIR /NJH /NJS /NP /NFL /NDL /R:2 /W:1 /XF gpui-kit.d.ts herdr.d.ts jsconfig.json | Out-Null
+  # Herdr writes the .d.ts and jsconfig itself, in every home. /XJ: a link inside is not followed.
+  & robocopy $from $to /MIR /XJ /NJH /NJS /NP /NFL /NDL /R:2 /W:1 /XF gpui-kit.d.ts herdr.d.ts jsconfig.json | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "Could not copy $from" }
   $global:LASTEXITCODE = 0
 }
@@ -59,13 +68,10 @@ function Sync-Home([string]$folder, $mods) {
     if ($mod -notmatch '^[A-Za-z0-9_][\w.-]*$') { throw "Not a mod: $mod" }
     Copy-Mirror (Join-Path $script:main "mods\$mod") (Join-Path $folder "mods\$mod")
   }
-  # An agent's request goes to one folder; every SQL Server console has to see it.
-  if (@($mods) -contains 'sqlserver') {
-    foreach ($box in 'inbox', 'outbox') {
-      $real = Join-Path $script:main "data\sqlserver\$box"; $link = Join-Path $folder "data\sqlserver\$box"
-      [void](New-Item -ItemType Directory -Force $real); [void](New-Item -ItemType Directory -Force (Split-Path $link))
-      if (-not (Test-Path -LiteralPath $link)) { [void](New-Item -ItemType Junction -Path $link -Target $real) }
-    }
+  # 0.1.0 linked these to the main window's; a mod can't write through a link.
+  foreach ($box in 'inbox', 'outbox') {
+    $link = Get-Item -LiteralPath (Join-Path $folder "data\sqlserver\$box") -Force -ErrorAction SilentlyContinue
+    if ($link -and ($link.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $link.Delete() }
   }
 }
 
@@ -82,16 +88,15 @@ function Show-Window($p, $at) {
 
 function Start-Window([string]$id) {
   $folder = Get-Folder $id
-  $exe = (Get-Command herdr-app.exe -ErrorAction SilentlyContinue).Source
-  if (-not $exe) { $exe = Join-Path $env:LOCALAPPDATA 'Programs\herdr-app\herdr-app.exe' }
   $env:HERDR_APP_HOME = $folder -replace '\\', '/'
-  $p = Start-Process -FilePath $exe -PassThru
+  $p = Start-Process -FilePath (Get-Exe) -PassThru
   [IO.File]::WriteAllText((Join-Path $folder 'window.pid'), "$($p.Id) $($p.StartTime.Ticks)")
   $p
 }
 
 # Links are removed as links: following one would empty the main window's folder.
 function Remove-Tree([string]$folder) {
+  if ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($folder); return }
   foreach ($item in Get-ChildItem -LiteralPath $folder -Force) {
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $item.Delete() }
     elseif ($item.PSIsContainer) { Remove-Tree $item.FullName }
@@ -111,6 +116,19 @@ try {
       $p = Get-Process -Id $parent -ErrorAction SilentlyContinue
       $open = @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^w\d+$' -and (Get-Running $_.Name) } | ForEach-Object Name)
       Out-Json @{ open = $open; session = $(if ($p) { "$($p.Id) $($p.StartTime.Ticks)" } else { '' }) }
+    }
+    # What became of the requests a window copied (relay.js).
+    'relay' {
+      $from = Join-Path (Get-Folder $r.id) 'data\sqlserver'; $to = Join-Path $main 'data\sqlserver'
+      foreach ($id in @($r.seen) + @($r.taken) + @($r.answers)) { if ($id -and $id -cnotmatch '^[a-z0-9]{6,40}$') { throw "Not a request: $id" } }
+      foreach ($id in @($r.seen)) { if ($id) { [IO.File]::WriteAllText("$to\inbox\$id.seen", '') } }
+      foreach ($id in @($r.taken)) { if ($id) { [IO.File]::Delete("$to\inbox\$id.json"); [IO.File]::Delete("$to\inbox\$id.seen") } }
+      foreach ($id in @($r.answers)) {
+        if (-not $id) { continue }
+        [void](New-Item -ItemType Directory -Force "$to\outbox")
+        [IO.File]::Delete("$to\outbox\$id.json"); [IO.File]::Move("$from\outbox\$id.json", "$to\outbox\$id.json")
+      }
+      Out-Json @{ ok = $true }
     }
     'open' {
       $folder = Get-Folder $r.id; $p = Get-Running $r.id
@@ -146,7 +164,7 @@ try {
       $over = [uint32]0; [void][Win]::GetWindowThreadProcessId([Win]::GetAncestor([Win]::WindowFromPoint($at), 2), [ref]$over)
       $hit = Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -match '^w\d+$' } | Where-Object { $p = Get-Running $_.Name; $p -and $p.Id -eq $over } | Select-Object -First 1
       $isMain = $false
-      if (-not $hit) { $isMain = "$over" -eq (([IO.File]::ReadAllText((Join-Path $root 'main.pid'))) -split ' ')[0] }
+      if (-not $hit) { $p = Get-Main; $isMain = [bool]($p -and $p.Id -eq $over) }
       Out-Json @{ window = $(if ($hit) { $hit.Name } else { $null }); main = $isMain; x = $at.X; y = $at.Y }
     }
     # A command in the main window.
@@ -155,14 +173,12 @@ try {
       $arguments = @('do', [string]$r.command); foreach ($a in $r.args.PSObject.Properties) { $arguments += "--$($a.Name)"; $arguments += [string]$a.Value }
       # A windowed program: PowerShell only waits for it when told to.
       foreach ($a in $arguments) { if ($a -match '["\s]') { throw "Not a plain argument: $a" } }
-      $done = Start-Process -FilePath herdr-app -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
-      if ($r.show) { $p = Get-Process -Id ([int](([IO.File]::ReadAllText((Join-Path $root 'main.pid'))) -split ' ')[0]) -ErrorAction SilentlyContinue; if ($p) { Show-Window $p } }
+      $done = Start-Process -FilePath (Get-Exe) -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+      if ($r.show) { $p = Get-Main; if ($p) { Show-Window $p } }
       Out-Json @{ ok = $done.ExitCode -eq 0 }
     }
     'alive' {
-      $saved = [IO.File]::ReadAllText((Join-Path $root 'main.pid')) -split ' '
-      $p = Get-Process -Id ([int]$saved[0]) -ErrorAction SilentlyContinue
-      Out-Json @{ alive = [bool]($p -and $p.StartTime.Ticks -eq [long]$saved[1]) }
+      Out-Json @{ alive = [bool](Get-Main) }
     }
     default { throw "Unknown request: $($r.do)" }
   }

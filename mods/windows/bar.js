@@ -5,8 +5,9 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { appHome, checking, focused, layout, nextCommand, notify, run, setShared, setWindowTitle, shared, spaces, terminals, theme, watchFolder, window } from "herdr";
 import * as T from "./tree.js";
-import { LAYOUT, parse, same } from "./home.js";
+import { cleanContent, parse, same } from "./home.js";
 import { MAIN, SELF, host, iconButton, mainFiles, meta, openWindow, readJson, tell, zoom } from "./host.js";
+import { relayPlan } from "./relay.js";
 import { Drag, bring, change, titleOf } from "./panes.js";
 
 const STATUS = { working: "working", blocked: "blocked", done: "done", idle: "idle" };
@@ -24,6 +25,7 @@ export class Bar {
     cx.timer.every(400, (cx) => { cx.spawn(async (cx) => { await this.tick(cx); }); });
     cx.timer.every(4000, (cx) => { cx.spawn(async (cx) => { await this.mirror(cx); }); });
     cx.spawn(async (cx) => { await this.mirror(cx); });
+    cx.timer.every(1000, (cx) => { cx.spawn(async () => { await this.relay(); }); });
     cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
   }
 
@@ -83,9 +85,37 @@ export class Bar {
       const message = parse(await fs.readFile(`${box}/${file}`, "utf8"));
       if (!message) continue; // still being written
       await fs.unlink(`${box}/${file}`);
-      if (message.add?.mod || message.add?.terminal) await this.add(message.add);
+      const content = cleanContent(message.add);
+      if (content) await this.add(content);
       cx.notify();
     }
+  }
+
+  // An agent's requests to SQL Server's console, both ways (relay.js).
+  async relay() {
+    this.asked ??= new Set();
+    if (this.relaying || !(this.asked.size || T.usedMods(layout()).includes("sqlserver"))) return;
+    this.relaying = true;
+    try {
+      const from = `${MAIN}/data/sqlserver/inbox`, own = `${appHome()}/data/sqlserver`;
+      const names = async (dir) => { try { return (await fs.readdir(dir)).map((f) => String(f).replace(/\\/g, "/").split("/").pop()); } catch { return []; } };
+      const [mainInbox, inbox, outbox] = await Promise.all([names(from), names(`${own}/inbox`), names(`${own}/outbox`)]);
+      const plan = relayPlan({ mainInbox, inbox, outbox, known: this.asked });
+      for (const id of plan.copy) {
+        const text = await fs.readFile(`${from}/${id}.json`, "utf8");
+        if (!parse(text)) continue;
+        await fs.mkdir(`${own}/inbox`, { recursive: true });
+        await fs.writeFile(`${own}/inbox/${id}.json`, text);
+        this.asked.add(id);
+      }
+      for (const id of plan.drop) await fs.unlink(`${own}/inbox/${id}.json`);
+      for (const id of plan.unsee) await fs.unlink(`${own}/inbox/${id}.seen`);
+      const { seen, taken, answers } = plan;
+      if (seen.length + taken.length + answers.length) await host({ do: "relay", id: SELF, seen, taken, answers });
+      const left = new Set(mainInbox);
+      for (const id of this.asked) if (!left.has(`${id}.json`) && !answers.includes(id)) this.asked.delete(id);
+    } catch (e) { this.trouble = String(e?.message ?? e); }
+    this.relaying = false;
   }
 
   async add(content) {

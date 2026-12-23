@@ -9,7 +9,8 @@ const ABOUT_AGENTS = /^(agent|terminal|pane|tab|space)\./;
 
 export class Toast {
   constructor(cx, p) {
-    this.quiet = ABOUT_AGENTS.test(p.action?.name ?? "");
+    // So is the layout of a space changing, which every window hears of when a tab opens in the main one.
+    this.quiet = ABOUT_AGENTS.test(p.action?.name ?? "") || p.title === "Layout changed elsewhere";
     if (this.quiet && !checking()) cx.timer.after(1, () => closeOverlay(p.overlay));
   }
   render() {

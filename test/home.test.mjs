@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keysFor, settingsFor, lookOf, withLook, windowId } from "../mods/windows/home.js";
+import { cleanContent, keysFor, settingsFor, lookOf, withLook, windowId } from "../mods/windows/home.js";
 
 test("no shortcut of another window can reach the main window's tabs, panes or agents", () => {
   const main = { global: {
@@ -15,7 +15,7 @@ test("no shortcut of another window can reach the main window's tabs, panes or a
   }, terminal: { "ctrl-shift-c": "terminal.copy", "ctrl-left": "send:\u001bb" } });
   assert.deepEqual(keysFor(null), { global: {}, terminal: {} });
   // A mod named like one of Herdr's own groups doesn't open the door.
-  assert.deepEqual(keysFor({ global: { a: "tab.close", b: "space.close" } }, ["x"]).global, { a: "windows.close-tab" });
+  assert.deepEqual(keysFor({ global: { a: "tab.close", b: "space.close" } }, ["space", "tab"]).global, { a: "windows.close-tab" });
 });
 
 test("quiet, and looks like the main one", () => {
@@ -26,3 +26,10 @@ test("quiet, and looks like the main one", () => {
 });
 
 test("free names", () => assert.equal(windowId(["w1", "w3"]), "w2"));
+
+test("a message can only ask for a mod or a terminal", () => {
+  assert.deepEqual(cleanContent({ terminal: "t2z", x: 1 }), { terminal: "t2z" });
+  assert.deepEqual(cleanContent({ terminal: "vps/t7" }), { terminal: "vps/t7" });
+  assert.deepEqual(cleanContent({ mod: "trello", props: { a: 1 }, on: 2 }), { mod: "trello", props: { a: 1 } });
+  for (const bad of [null, {}, "t1", { mod: "../x" }, { mod: "a/b" }, { mod: "windows", props: { role: "bar" } }, { mod: "a b" }, { terminal: "t1; rm" }, { terminal: 3 }]) assert.equal(cleanContent(bad), null, JSON.stringify(bad));
+});

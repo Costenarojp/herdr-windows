@@ -1,6 +1,6 @@
 {
   "name": "herdr-windows",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "More windows for Herdr: tabs and splits of mods and running agents, on as many monitors as you have",
   "type": "module",
   "private": true,
