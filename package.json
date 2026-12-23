@@ -1,0 +1,15 @@
+{
+  "name": "herdr-windows",
+  "version": "0.1.0",
+  "description": "More windows for Herdr: tabs and splits of mods and running agents, on as many monitors as you have",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "install-mod": "node scripts/install-mod.mjs"
+  }
+}

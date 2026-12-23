@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Windows",
+  "overlay": { "kind": "dialog", "width": 560 },
+  "palette": [
+    { "title": "Windows: open another, or send this terminal to one", "command": "mod.open", "args": { "name": "windows" }, "group": "Windows", "words": "monitor screen detach janela monitor tela" }
+  ]
+}
