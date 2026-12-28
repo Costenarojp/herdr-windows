@@ -1,6 +1,6 @@
 # Windows
 
-More windows for Herdr, one per monitor or as many as wanted. Each has tabs that split into panes, and a pane holds a mod or an agent or terminal that is already running. They follow the project, theme, settings and shortcuts of the main window. Windows only.
+More windows for Herdr, one per monitor or as many as wanted. Each has tabs that split into panes, and a pane holds a mod or an agent or terminal that is already running. They follow the project, theme, settings and shortcuts of the main window. For Windows and Linux.
 
 ![A second window with tests beside an agent](preview.png)
 
@@ -16,7 +16,7 @@ More windows for Herdr, one per monitor or as many as wanted. Each has tabs that
 ## How it behaves
 
 - **Open:** `ctrl-alt-j`, the command palette or the status button. While that button is in the layout, the pinned windows open with Herdr. All close when the main one does.
-- **Drag:** on the bar to reorder; over a pane's edge to split; over an empty pane to fill it; resting 450 ms on a tab shows it; outside, to the window under the pointer, the main one, or a new one there.
+- **Drag:** on the bar to reorder; over a pane's edge to split; over an empty pane to fill it; resting 450 ms on a tab shows it; outside, to the window under the pointer, the main one, or a new one there. On Wayland, which hides where windows are, outside is always a new window.
 - **Terminals** are the main window's own, shown live, not copies. Closing a pane, a tab or a window never ends one. When one ends, its pane goes. A terminal takes the size of the window last typed in.
 - **Following:** the shown space and tab come from the main window, unless the window is pinned. When a mod in a window goes to an agent, the main window goes there.
 - **Shortcuts** are translated: the main window's keys for tabs and panes act on the window's own, keys of mods in use are kept, everything else is left out. An extra window can't close or kill something it doesn't show.
@@ -28,12 +28,12 @@ More windows for Herdr, one per monitor or as many as wanted. Each has tabs that
 - **One view mod**, `windows` (`place: "none"`, dialog overlay), whose `props.role` picks the view: the manager (none), `status`, `bar`, `head`, `launcher`, `drop`, `toast`.
 - **Each window is a second `herdr-app` process** with `HERDR_APP_HOME` at `data/windows/<id>`: its own layout `window`, `settings.json`, `keys.json`, and copies of the mods it uses.
 - **Pure modules:** `tree.js` (tabs, splits and moves, on the window's layout file, which is the only state), `home.js` (look, settings, shortcuts, checking messages), `relay.js`.
-- **`windows.ps1`**, for what a mod can't do: start, show, close and delete windows, copy mods, and tell which window is at a point. `exec("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, request])`, with a JSON request file it deletes.
+- **`windows.ps1`**, for what a mod can't do: start, show, close and delete windows, copy mods, and tell which window is at a point. `exec("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, request])`, with a JSON request file it deletes. On Linux, `windows.py` takes the same requests: `exec("python3", ["-I", script, request])`. It finds and moves windows through `libX11`, only on X11, and closes them with `herdr-app do window.close`.
 - **Between windows**, files: `data/windows/<id>/inbox/*.json` holds `{add: {mod, props} | {terminal}}` and nothing else is accepted.
 
 ## What to watch out for
 
-- It runs PowerShell and starts `herdr-app`. It makes no network requests, asks for no administrator rights and stores no passwords.
+- It runs PowerShell (Python 3 on Linux) and starts `herdr-app`. It makes no network requests, asks for no administrator rights and stores no passwords.
 - Files are written only under `data/windows` of Herdr's folder, and in the inbox and outbox of the [SQL Server mod](https://github.com/Costenarojp/herdr-sqlserver) when a window has its console open. Deleting a window deletes only its folder.
 - About 130 MB of memory per window.
 - Several processes on one Herdr isn't an official feature: an update of Herdr may break it.

@@ -1,4 +1,4 @@
-// windows.ps1 against a folder made for the test. It starts no Herdr.
+// windows.ps1, or windows.py on Linux, against a folder made for the test. It starts no Herdr.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -7,8 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("../mods/windows/windows.ps1", import.meta.url));
-const windows = { skip: process.platform !== "win32" && "Windows only", concurrency: true };
+const linux = process.platform === "linux";
+const script = fileURLToPath(new URL(`../mods/windows/windows.${linux ? "py" : "ps1"}`, import.meta.url));
+const [program, args] = linux ? ["python3", ["-I", script]] : ["powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]];
+const windows = { skip: !linux && process.platform !== "win32" && "Windows and Linux only", concurrency: true };
 function home() {
   const main = mkdtempSync(join(tmpdir(), "herdr-windows-"));
   mkdirSync(join(main, "data/windows/w1/mods"), { recursive: true });
@@ -19,10 +21,10 @@ let n = 0;
 const ask = (main, request) => new Promise((done, fail) => {
   const file = join(main, `request-${n++}.json`);
   writeFileSync(file, JSON.stringify({ main, ...request }));
-  execFile("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, file], (e, out) => { try { assert.ok(!existsSync(file), "the request stays"); done(JSON.parse(out)); } catch (x) { fail(e ?? x); } });
+  execFile(program, [...args, file], (e, out) => { try { assert.ok(!existsSync(file), "the request stays"); done(JSON.parse(out)); } catch (x) { fail(e ?? x); } });
 });
 
-test("windows.ps1", windows, async (t) => {
+test(linux ? "windows.py" : "windows.ps1", windows, async (t) => {
   await Promise.all([
     t.test("copies mods, and takes SQL Server's answers to the main window", async () => {
       const main = home();

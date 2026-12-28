@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { appHome, checking, focused, layout, nextCommand, notify, run, setShared, setWindowTitle, shared, spaces, terminals, theme, watchFolder, window } from "herdr";
 import * as T from "./tree.js";
 import { cleanContent, parse, same } from "./home.js";
-import { MAIN, SELF, host, iconButton, mainFiles, meta, openWindow, readJson, tell, zoom } from "./host.js";
+import { LINUX, MAIN, SELF, host, iconButton, mainFiles, meta, openWindow, readJson, tell, zoom } from "./host.js";
 import { relayPlan } from "./relay.js";
 import { Drag, bring, change, titleOf } from "./panes.js";
 
@@ -25,6 +25,8 @@ export class Bar {
     cx.timer.every(400, (cx) => { cx.spawn(async (cx) => { await this.tick(cx); }); });
     cx.timer.every(4000, (cx) => { cx.spawn(async (cx) => { await this.mirror(cx); }); });
     cx.spawn(async (cx) => { await this.mirror(cx); });
+    // Wayland doesn't tell where windows are: there, letting go outside always makes a new one (drop.js).
+    if (LINUX) cx.spawn(async () => { try { setShared("windows.blind", !(await host({ do: "places" })).places); } catch (e) { this.trouble = String(e?.message ?? e); } });
     cx.timer.every(1000, (cx) => { cx.spawn(async () => { await this.relay(); }); });
     cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
   }
@@ -127,7 +129,7 @@ export class Bar {
 
   // A tab or a pane let go outside: to the window under the pointer, to the main one, or to a new one.
   async away(what, at) {
-    const under = await host({ do: "under", id: SELF, x: at.x, y: at.y });
+    const under = await host({ do: "under", id: SELF, x: at.x, y: at.y, width: at.width });
     if (under.window === SELF) return;
     const l = layout();
     const list = (what.pane ? [T.findPane(l, what.pane)] : T.panes(T.tabs(l).find((t) => t.id === what.tab))).filter(Boolean);
@@ -143,7 +145,7 @@ export class Bar {
       let id = under.window;
       for (const c of contents) {
         if (id) await tell(id, { add: c });
-        else id = await openWindow({ content: c, at: { x: under.x - 120, y: under.y - 16 } });
+        else id = await openWindow({ content: c, at: under.x === null ? null : { x: under.x - 120, y: under.y - 16 } });
       }
     }
     change(list.reduce((next, p) => T.closePane(next, p.id), layout()));
@@ -173,7 +175,7 @@ export class Bar {
     this.mirroring = false;
   }
 
-  // The main window writes a beat; only when it stops is it worth asking Windows.
+  // The main window writes a beat; only when it stops is it worth asking the system.
   async mainGone() {
     const beat = await readJson(`${MAIN}/data/windows/beat.json`);
     if (!beat?.t || Date.now() - beat.t < 15000) return false;

@@ -9,6 +9,7 @@ import { emptyWindow, isWindowLayout, usedMods } from "./tree.js";
 export const slash = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
 const here = slash(appHome());
 const inside = /^(.*)\/data\/windows\/(w\d+)$/.exec(here);
+export const LINUX = here.startsWith("/"); // a Windows path starts with its drive
 export const MAIN = inside ? inside[1] : here;
 export const SELF = inside ? inside[2] : null; // this window's id; null in the main one
 export const folderOf = (id) => `${MAIN}/data/windows/${id}`;
@@ -21,9 +22,10 @@ export async function host(request) {
   await fs.mkdir(`${here}/data/windows`, { recursive: true });
   const file = `${here}/data/windows/request-${Date.now()}-${count++}.json`;
   await fs.writeFile(file, JSON.stringify({ main: MAIN, ...request }));
-  const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", `${here}/mods/windows/windows.ps1`, file], { timeout: 60000 });
+  const [program, args] = LINUX ? ["python3", ["-I", `${here}/mods/windows/windows.py`]] : ["powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", `${here}/mods/windows/windows.ps1`]];
+  const r = await exec(program, [...args, file], { timeout: 60000 });
   const answer = parse(r.stdout);
-  if (!answer) throw new Error((r.stderr || r.stdout || "PowerShell gave no answer").trim().split("\n")[0]);
+  if (!answer) throw new Error((r.stderr || r.stdout || `${program} gave no answer`).trim().split("\n")[0]);
   if (answer.error) throw new Error(answer.error);
   return answer;
 }

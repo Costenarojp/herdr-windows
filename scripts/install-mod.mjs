@@ -15,6 +15,6 @@ try {
   if (lstatSync(dest).isSymbolicLink()) rmSync(dest); // an old junction/symlink
 } catch {}
 mkdirSync(dest, { recursive: true });
-const files = readdirSync(src).filter((f) => /\.(js|json|svg|ps1)$/.test(f) && f !== "jsconfig.json");
+const files = readdirSync(src).filter((f) => /\.(js|json|svg|ps1|py)$/.test(f) && f !== "jsconfig.json");
 for (const f of files) cpSync(join(src, f), join(dest, f));
 console.log(`Copied ${files.join(", ")} to ${dest}`);

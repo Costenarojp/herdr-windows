@@ -44,7 +44,7 @@ export class Drop {
     closeOverlay(props().overlay);
     if (!what || !target) return;
     // This view is gone in a moment, and its tasks with it: the bar does the rest.
-    if (target === "out") return void setShared("windows.away", { what, at });
+    if (target === "out") return void setShared("windows.away", { what, at: { ...at, width: this.size.width } });
     const list = what.pane ? [what.pane] : T.panes(T.tabs(l).find((t) => t.id === what.tab)).map((p) => p.id);
     if (target.index !== undefined) change(what.tab ? T.activate(T.moveTab(l, what.tab, target.index), what.tab) : T.paneToTab(l, what.pane, target.index));
     // A tab with several panes lands as they come, one after the other.
@@ -66,6 +66,6 @@ export class Drop {
       .when(target?.index !== undefined, (el) => el.child(mark(LEFT * zoom() + target.index * target.w - 3, 7 * zoom(), 2, 26 * zoom())))
       .when(Boolean(target?.box), (el) => el.child(mark(target.box.x, target.box.y, target.box.w, target.box.h).opacity(0.25)))
       .when(target === "out", (el) => el.child(div().absolute().top(56).left(0).right(0).flex().justify_center()
-        .child(div().px(14).py(8).rounded(8).bg(t.popover).border_1().border_color(t.input).text_size(12.5).text_color(t.foreground).child("Let go over another window, or anywhere else for a new one"))));
+        .child(div().px(14).py(8).rounded(8).bg(t.popover).border_1().border_color(t.input).text_size(12.5).text_color(t.foreground).child(shared("windows.blind") ? "Let go for a new window" : "Let go over another window, or anywhere else for a new one"))));
   }
 }
